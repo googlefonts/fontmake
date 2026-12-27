@@ -1365,9 +1365,25 @@ class FontProject:
                 e.source_trail.append(designspace.path)
             raise
         except Exception as e:
-            raise FontmakeError(
-                "Generating fonts from Designspace failed", designspace.path
-            ) from e
+            message = "Generating fonts from Designspace failed"
+            if isinstance(e, KeyError) and len(e.args) == 1:
+                # Diagnose the absent layer only on failure, so an unused
+                # source (e.g. filtered out by --variable-fonts) is not rejected.
+                missing = [
+                    f"{source.layerName!r} in UFO "
+                    f"{(source.filename or source.path or source.name)!r}"
+                    for source in designspace.sources
+                    if source.layerName is not None
+                    and source.layerName == e.args[0]
+                    and getattr(source.font, "layers", None) is not None
+                    and source.layerName not in source.font.layers
+                ]
+                if missing:
+                    message += (
+                        "; Missing source layer reference(s) matching the error key "
+                        "(possibly unrelated): " + ", ".join(missing)
+                    )
+            raise FontmakeError(message, designspace.path) from e
 
     def _run_from_designspace_static(
         self,

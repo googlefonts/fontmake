@@ -1870,3 +1870,111 @@ def test_preliminary_categories_static_explicit_precedence(tmp_path):
     classDefs = ttfont["GDEF"].table.GlyphClassDef.classDefs
     assert classDefs["acutecomb"] == _MARK
     assert classDefs.get("f_i") != _LIGATURE
+
+
+@pytest.mark.parametrize(
+    "output", ["variable", "variable-cff2", "ttf-interpolatable", "otf-interpolatable"]
+)
+def test_missing_designspace_source_layer_reports_ufo_and_layer(
+    data_dir, tmp_path, output
+):
+    shutil.copytree(data_dir / "DesignspaceTest", tmp_path / "sources")
+    path = tmp_path / "sources" / "DesignspaceTest.designspace"
+    doc = designspaceLib.DesignSpaceDocument.fromfile(path)
+    doc.sources[1].layerName = "missing-sparse-layer"
+    doc.write(path)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "fontmake",
+            "-m",
+            str(path),
+            "-o",
+            output,
+            "--output-dir",
+            str(tmp_path / "output"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "missing-sparse-layer" in result.stderr
+    assert "Missing source layer" in result.stderr
+    assert "MyFont-Bold.ufo" in result.stderr
+    assert "DesignspaceTest.designspace" in result.stderr
+
+
+def test_filtered_variable_font_does_not_require_unused_source_layer(
+    data_dir, tmp_path
+):
+    shutil.copytree(data_dir / "MutatorSansLite", tmp_path / "sources")
+    path = tmp_path / "sources" / "MutatorFamily_v5_discrete_axis.designspace"
+    doc = designspaceLib.DesignSpaceDocument.fromfile(path)
+    source = next(s for s in doc.sources if s.layerName == "support.crossbar")
+    source.layerName = "missing-unused-layer"
+    doc.write(path)
+    fontmake.__main__.main(
+        [
+            "-m",
+            str(path),
+            "-o",
+            "variable",
+            "--variable-fonts",
+            "MutatorSerifVariable_Width",
+            "--output-dir",
+            str(tmp_path / "outputs"),
+        ]
+    )
+    output = tmp_path / "outputs" / "MutatorSerifVariable_Width.ttf"
+    with fontTools.ttLib.TTFont(output) as font:
+        assert "fvar" in font
+
+
+def test_unrelated_keyerror_keeps_original_designspace_diagnostic(
+    data_dir, tmp_path, monkeypatch
+):
+    from fontmake.font_project import FontProject
+
+    shutil.copytree(data_dir / "DesignspaceTest", tmp_path / "sources")
+    path = tmp_path / "sources" / "DesignspaceTest.designspace"
+
+    def fail(*args, **kwargs):
+        raise KeyError("not-a-layer")
+
+    monkeypatch.setattr(FontProject, "_run_from_designspace_interpolatable", fail)
+    with pytest.raises(SystemExit) as exc:
+        fontmake.__main__.main(["-m", str(path), "-o", "variable"])
+    assert "Generating fonts from Designspace failed: 'not-a-layer'" in str(exc.value)
+    assert "Missing source layer" not in str(exc.value)
+
+
+def test_same_name_keyerror_with_unused_missing_layer_is_context_only(
+    data_dir, tmp_path, monkeypatch
+):
+    from fontmake.font_project import FontProject
+
+    shutil.copytree(data_dir / "MutatorSansLite", tmp_path / "sources")
+    path = tmp_path / "sources" / "MutatorFamily_v5_discrete_axis.designspace"
+    doc = designspaceLib.DesignSpaceDocument.fromfile(path)
+    source = next(s for s in doc.sources if s.layerName == "support.crossbar")
+    source.layerName = "missing-unused-layer"
+    doc.write(path)
+    key_error = KeyError("missing-unused-layer")
+
+    def fail(*args, **kwargs):
+        # Simulate an unrelated lookup while building the selected Serif VF.
+        raise key_error
+
+    monkeypatch.setattr(FontProject, "_run_from_designspace_interpolatable", fail)
+    with pytest.raises(fontmake.__main__.FontmakeError) as exc:
+        FontProject().run_from_designspace(
+            path, output=("variable",), variable_fonts="MutatorSerifVariable_Width"
+        )
+    assert exc.value.__cause__ is key_error
+    message = str(exc.value)
+    assert "Generating fonts from Designspace failed" in message
+    assert "matching the error key (possibly unrelated)" in message
+    assert "missing-unused-layer" in message
+    assert "MutatorSansLightCondensed.ufo" in message
