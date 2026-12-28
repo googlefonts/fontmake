@@ -197,3 +197,50 @@ def test_normalize_start_point():
     assert normalized("move", "line") == ["move", "line"]
     assert normalized(None, None, None) == [None, None, None]
     assert normalized() == []
+
+
+def test_compatibility_opentype_categories_absent(mutator_sans_fonts):
+    assert all("public.openTypeCategories" not in f.lib for f in mutator_sans_fonts)
+    assert CompatibilityChecker(mutator_sans_fonts).check()
+
+
+def test_compatibility_opentype_categories_matching(mutator_sans_fonts):
+    categories = {"A": "base", "B": "base"}
+    for font in mutator_sans_fonts:
+        font.lib["public.openTypeCategories"] = dict(categories)
+    assert CompatibilityChecker(mutator_sans_fonts).check()
+
+
+def test_compatibility_opentype_categories_missing_in_some(mutator_sans_fonts, caplog):
+    mutator_sans_fonts[0].lib["public.openTypeCategories"] = {"A": "base"}
+    assert not CompatibilityChecker(mutator_sans_fonts).check()
+    assert "differing presence in public.openTypeCategories" in caplog.text
+
+
+def test_compatibility_opentype_categories_differing_value(mutator_sans_fonts, caplog):
+    for font in mutator_sans_fonts:
+        font.lib["public.openTypeCategories"] = {"A": "base"}
+    mutator_sans_fonts[1].lib["public.openTypeCategories"]["A"] = "mark"
+    assert not CompatibilityChecker(mutator_sans_fonts).check()
+    assert "differing OpenType category in public.openTypeCategories, glyph A" in (
+        caplog.text
+    )
+
+
+def test_compatibility_opentype_categories_missing_glyph(mutator_sans_fonts, caplog):
+    for font in mutator_sans_fonts:
+        font.lib["public.openTypeCategories"] = {"A": "base"}
+    mutator_sans_fonts[1].lib["public.openTypeCategories"]["B"] = "mark"
+    assert not CompatibilityChecker(mutator_sans_fonts).check()
+    assert "differing OpenType category in public.openTypeCategories, glyph B" in (
+        caplog.text
+    )
+    assert "None" in caplog.text
+
+
+def test_compatibility_opentype_categories_skip_export(mutator_sans_fonts):
+    for font in mutator_sans_fonts:
+        font.lib["public.openTypeCategories"] = {"A": "base", "skipme": "base"}
+    mutator_sans_fonts[0].lib["public.skipExportGlyphs"] = ["skipme"]
+    mutator_sans_fonts[1].lib["public.openTypeCategories"]["skipme"] = "mark"
+    assert CompatibilityChecker(mutator_sans_fonts).check()
