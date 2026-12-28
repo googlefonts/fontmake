@@ -1534,7 +1534,7 @@ class FontProject:
             if fullmatch(pattern, instance.name):
                 instances[instance.name] = instance.filename
         if not instances:
-            raise FontmakeError("No instance found with %r" % pattern)
+            raise FontmakeError("No instance found with %r" % pattern, designspace.path)
         return instances
 
     def _font_name(self, ufo):

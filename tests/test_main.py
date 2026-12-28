@@ -1870,3 +1870,14 @@ def test_preliminary_categories_static_explicit_precedence(tmp_path):
     classDefs = ttfont["GDEF"].table.GlyphClassDef.classDefs
     assert classDefs["acutecomb"] == _MARK
     assert classDefs.get("f_i") != _LIGATURE
+
+
+def test_search_instances_missing_raises_fontmake_error():
+    from fontmake.errors import FontmakeError
+    from fontmake.font_project import FontProject
+
+    ds = designspaceLib.DesignSpaceDocument()
+    ds.path = "Test.designspace"
+    with pytest.raises(FontmakeError, match="No instance found with 'Missing'") as exc:
+        FontProject._search_instances(ds, "Missing")
+    assert exc.value.source_trail == ["Test.designspace"]
