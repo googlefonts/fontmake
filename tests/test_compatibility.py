@@ -244,3 +244,11 @@ def test_compatibility_opentype_categories_skip_export(mutator_sans_fonts):
     mutator_sans_fonts[0].lib["public.skipExportGlyphs"] = ["skipme"]
     mutator_sans_fonts[1].lib["public.openTypeCategories"]["skipme"] = "mark"
     assert CompatibilityChecker(mutator_sans_fonts).check()
+
+
+def test_compatibility_opentype_categories_glyph_not_in_font(mutator_sans_fonts):
+    for font in mutator_sans_fonts:
+        assert "removed" not in font
+        font.lib["public.openTypeCategories"] = {"A": "base"}
+    mutator_sans_fonts[1].lib["public.openTypeCategories"]["removed"] = "mark"
+    assert CompatibilityChecker(mutator_sans_fonts).check()

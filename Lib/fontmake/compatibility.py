@@ -55,7 +55,7 @@ class CompatibilityChecker:
             )
         default = self.fonts[self.default_source_idx]
         skip_export_glyphs = set(default.lib.get("public.skipExportGlyphs", ()))
-        self.check_opentype_categories(skip_export_glyphs)
+        self.check_opentype_categories(default, skip_export_glyphs)
         for glyph in default.keys():
             if glyph in skip_export_glyphs:
                 continue
@@ -66,7 +66,7 @@ class CompatibilityChecker:
                 self.check_glyph(glyphs, default_is_empty)
         return self.okay
 
-    def check_opentype_categories(self, skip_export_glyphs=()):
+    def check_opentype_categories(self, default, skip_export_glyphs=()):
         if not any(OPENTYPE_CATEGORIES_KEY in font.lib for font in self.fonts):
             return
         self.current_fonts = self.fonts
@@ -83,7 +83,8 @@ class CompatibilityChecker:
                 set().union(*(font.lib[OPENTYPE_CATEGORIES_KEY] for font in self.fonts))
             )
             for glyph in all_glyphs:
-                if glyph in skip_export_glyphs:
+                # Entries for glyphs that are not in the font have no effect
+                if glyph in skip_export_glyphs or glyph not in default:
                     continue
                 with Context(self, f"glyph {glyph}"):
                     self.ensure_all_same(
