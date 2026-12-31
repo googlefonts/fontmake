@@ -4,6 +4,8 @@ from fontmake.errors import FontmakeError
 
 logger = logging.getLogger(__name__)
 
+OPENTYPE_CATEGORIES_KEY = "public.openTypeCategories"
+
 
 class Context:
     def __init__(self, checker, newcontext):
@@ -53,6 +55,7 @@ class CompatibilityChecker:
             )
         default = self.fonts[self.default_source_idx]
         skip_export_glyphs = set(default.lib.get("public.skipExportGlyphs", ()))
+        self.check_opentype_categories(default, skip_export_glyphs)
         for glyph in default.keys():
             if glyph in skip_export_glyphs:
                 continue
@@ -62,6 +65,41 @@ class CompatibilityChecker:
             with Context(self, f"glyph {glyph}"):
                 self.check_glyph(glyphs, default_is_empty)
         return self.okay
+
+    def check_opentype_categories(self, default, skip_export_glyphs=()):
+        if not any(OPENTYPE_CATEGORIES_KEY in font.lib for font in self.fonts):
+            return
+        self.current_fonts = self.fonts
+        with Context(self, OPENTYPE_CATEGORIES_KEY):
+            if not self.ensure_all_same(
+                lambda font: (
+                    "present" if OPENTYPE_CATEGORIES_KEY in font.lib else "missing"
+                ),
+                self.fonts,
+                "presence",
+            ):
+                return
+            all_glyphs = sorted(
+                set().union(*(font.lib[OPENTYPE_CATEGORIES_KEY] for font in self.fonts))
+            )
+            for glyph in all_glyphs:
+                # Entries for glyphs that are not in the font have no effect
+                if glyph in skip_export_glyphs or glyph not in default:
+                    continue
+                # Like in check_glyph, a source can leave out a glyph or keep it empty
+                default_is_empty = self.glyph_is_empty(default[glyph])
+                self.current_fonts = [
+                    font
+                    for font in self.fonts
+                    if glyph in font
+                    and (default_is_empty or not self.glyph_is_empty(font[glyph]))
+                ]
+                with Context(self, f"glyph {glyph}"):
+                    self.ensure_all_same(
+                        lambda font: font.lib[OPENTYPE_CATEGORIES_KEY].get(glyph),
+                        self.current_fonts,
+                        "OpenType category",
+                    )
 
     def check_glyph(self, glyphs, default_is_empty=False):
         if not default_is_empty:
