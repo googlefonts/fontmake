@@ -252,3 +252,15 @@ def test_compatibility_opentype_categories_glyph_not_in_font(mutator_sans_fonts)
         font.lib["public.openTypeCategories"] = {"A": "base"}
     mutator_sans_fonts[1].lib["public.openTypeCategories"]["removed"] = "mark"
     assert CompatibilityChecker(mutator_sans_fonts).check()
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_compatibility_opentype_categories_sparse_glyph(mutator_sans_fonts, empty):
+    for font in mutator_sans_fonts:
+        font.lib["public.openTypeCategories"] = {"S": "base"}
+    sparse = mutator_sans_fonts[1]
+    del sparse["S"]
+    if empty:
+        sparse.newGlyph("S")
+    del sparse.lib["public.openTypeCategories"]["S"]
+    assert CompatibilityChecker(mutator_sans_fonts).check()

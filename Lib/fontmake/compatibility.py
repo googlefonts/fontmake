@@ -86,10 +86,18 @@ class CompatibilityChecker:
                 # Entries for glyphs that are not in the font have no effect
                 if glyph in skip_export_glyphs or glyph not in default:
                     continue
+                # Like in check_glyph, a source can leave out a glyph or keep it empty
+                default_is_empty = self.glyph_is_empty(default[glyph])
+                self.current_fonts = [
+                    font
+                    for font in self.fonts
+                    if glyph in font
+                    and (default_is_empty or not self.glyph_is_empty(font[glyph]))
+                ]
                 with Context(self, f"glyph {glyph}"):
                     self.ensure_all_same(
                         lambda font: font.lib[OPENTYPE_CATEGORIES_KEY].get(glyph),
-                        self.fonts,
+                        self.current_fonts,
                         "OpenType category",
                     )
 
